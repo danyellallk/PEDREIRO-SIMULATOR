@@ -62,7 +62,7 @@ jobs:
       - name: Export debug APK (ARM64)
         run: |
           mkdir -p builds
-          godot --headless --path . --export-debug "Android" builds/PedreiroSimulator.apk
+          godot --headless --verbose --path . --export-debug "Android" builds/PedreiroSimulator.apk
 
       - name: Verify APK
         run: |
