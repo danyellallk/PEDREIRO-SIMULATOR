@@ -11,6 +11,8 @@ var free_mode := true
 var first_person := false
 var mission_complete := false
 var mortar_positions: Dictionary = {}
+var occupied_positions: Dictionary = {}
+var preview_mesh: MeshInstance3D
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
@@ -22,6 +24,7 @@ var pitch := -0.18
 func _ready() -> void:
 	_build_world()
 	_build_player()
+	_build_build_preview()
 	_build_ui()
 	_update_ui()
 	if not OS.has_feature("mobile"):
@@ -88,6 +91,20 @@ func _build_player() -> void:
 	camera.position = Vector3(0, 0.15, 3.2)
 	camera.current = true
 	camera_pivot.add_child(camera)
+
+func _build_build_preview() -> void:
+	var preview := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = BRICK_SIZE
+	preview.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.2, 0.9, 0.35, 0.38)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	preview.material_override = material
+	preview.visible = false
+	preview_mesh = preview
+	add_child(preview)
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -192,6 +209,43 @@ func _toggle_mode() -> void:
 	free_mode = not free_mode
 	_update_ui()
 
+func _process(_delta: float) -> void:
+	_update_build_preview()
+
+func _get_build_target() -> Dictionary:
+	var screen_center := get_viewport().get_visible_rect().size * 0.5
+	var origin := camera.project_ray_origin(screen_center)
+	var direction := camera.project_ray_normal(screen_center)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 12.0)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or hit.collider != get_node_or_null("Foundation"):
+		return {}
+	var point: Vector3 = hit.position
+	var x := snappedf(point.x, BRICK_SIZE.x)
+	var z := -3.0 + snappedf(point.z + 3.0, BRICK_SIZE.z)
+	if absf(x) > 2.5 - BRICK_SIZE.x * 0.5 or absf(z + 3.0) > 0.75 - BRICK_SIZE.z * 0.5:
+		return {}
+	var y := 0.18 + BRICK_SIZE.y * 0.5
+	var key := "%.2f:%.2f:0" % [x, z]
+	return {"position": Vector3(x, y, z), "key": key}
+
+func _update_build_preview() -> void:
+	if preview_mesh == null:
+		return
+	var target := _get_build_target()
+	if target.is_empty():
+		preview_mesh.visible = false
+		return
+	var key: String = target.key
+	var valid := not occupied_positions.has(key)
+	if not tool_is_mortar:
+		valid = valid and mortar_positions.has(key)
+	preview_mesh.visible = true
+	preview_mesh.position = target.position
+	var material := preview_mesh.material_override as StandardMaterial3D
+	material.albedo_color = Color(0.2, 0.9, 0.35, 0.38) if valid else Color(0.95, 0.15, 0.12, 0.38)
+
 func _physics_process(delta: float) -> void:
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (player.transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
@@ -211,24 +265,27 @@ func _try_build() -> void:
 	if placed_bricks >= MAX_BRICKS:
 		status_label.text = "Estoque de tijolos esgotado."
 		return
-	var slot := placed_bricks
-	var row := int(slot / ROW_LENGTH)
-	var col := slot % ROW_LENGTH
-	var x := (float(col) - float(ROW_LENGTH - 1) / 2.0) * BRICK_SIZE.x
-	var y := 0.18 + float(row) * BRICK_SIZE.y
-	var z := -3.0
-	var key := str(row) + ":" + str(col)
+	var target := _get_build_target()
+	if target.is_empty():
+		status_label.text = "Mire na superfície da fundação para construir."
+		return
+	var key: String = target.key
+	var pos: Vector3 = target.position
+	if occupied_positions.has(key):
+		status_label.text = "Esse espaço já está ocupado."
+		return
 	if tool_is_mortar:
 		mortar_positions[key] = true
-		_spawn_mortar(Vector3(x, y - 0.025, z))
+		_spawn_mortar(Vector3(pos.x, 0.198, pos.z))
 		tool_is_mortar = false
-		status_label.text = "Argamassa aplicada. Selecione tijolo."
+		status_label.text = "Argamassa aplicada no local. Assente o tijolo."
 	else:
 		if not mortar_positions.has(key):
-			status_label.text = "Aplique argamassa antes de assentar."
+			status_label.text = "Aplique argamassa neste local primeiro."
 			return
-		_spawn_brick(Vector3(x, y + BRICK_SIZE.y / 2.0, z))
+		_spawn_brick(pos)
 		mortar_positions.erase(key)
+		occupied_positions[key] = true
 		placed_bricks += 1
 		tool_is_mortar = true
 		if not free_mode and placed_bricks >= MISSION_TARGET:
