@@ -3,11 +3,13 @@ extends Node3D
 const BRICK_SIZE := Vector3(0.48, 0.22, 0.24)
 const ROW_LENGTH := 8
 const MAX_BRICKS := 80
+const MISSION_TARGET := 20
 
 var placed_bricks := 0
 var tool_is_mortar := true
 var free_mode := true
-var first_person := true
+var first_person := false
+var mission_complete := false
 var mortar_positions: Dictionary = {}
 var player: CharacterBody3D
 var camera_pivot: Node3D
@@ -22,7 +24,8 @@ func _ready() -> void:
 	_build_player()
 	_build_ui()
 	_update_ui()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
@@ -48,6 +51,8 @@ func _build_world() -> void:
 	ground.position.y = -0.1
 	add_child(ground)
 
+	var slab_body := StaticBody3D.new()
+	slab_body.name = "Foundation"
 	var slab := MeshInstance3D.new()
 	var slab_mesh := BoxMesh.new()
 	slab_mesh.size = Vector3(5.0, 0.18, 1.5)
@@ -55,8 +60,14 @@ func _build_world() -> void:
 	var concrete := StandardMaterial3D.new()
 	concrete.albedo_color = Color(0.48, 0.48, 0.45)
 	slab.material_override = concrete
-	slab.position = Vector3(0, 0.09, -3)
-	add_child(slab)
+	slab_body.add_child(slab)
+	var slab_collision := CollisionShape3D.new()
+	var slab_shape := BoxShape3D.new()
+	slab_shape.size = slab_mesh.size
+	slab_collision.shape = slab_shape
+	slab_body.add_child(slab_collision)
+	slab_body.position = Vector3(0, 0.09, -3)
+	add_child(slab_body)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -81,9 +92,10 @@ func _build_player() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+
 	var panel := PanelContainer.new()
 	panel.position = Vector2(12, 12)
-	panel.custom_minimum_size = Vector2(320, 105)
+	panel.custom_minimum_size = Vector2(330, 92)
 	layer.add_child(panel)
 	var column := VBoxContainer.new()
 	panel.add_child(column)
@@ -92,32 +104,93 @@ func _build_ui() -> void:
 	inventory_label = Label.new()
 	column.add_child(inventory_label)
 	var hint := Label.new()
-	hint.text = "WASD mover | Mouse olhar | E colocar | R ferramenta | C câmera | TAB modo"
+	hint.text = "WASD/controles mover | arrastar olhar | E/Construir"
 	column.add_child(hint)
+
+	var movement_panel := PanelContainer.new()
+	movement_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	movement_panel.position = Vector2(12, -178)
+	layer.add_child(movement_panel)
+	var movement_grid := GridContainer.new()
+	movement_grid.columns = 3
+	movement_panel.add_child(movement_grid)
+	_add_hold_button(movement_grid, "↑", "move_forward")
+	_add_hold_button(movement_grid, " ", "")
+	_add_hold_button(movement_grid, "←", "move_left")
+	_add_hold_button(movement_grid, "↓", "move_back")
+	_add_hold_button(movement_grid, "→", "move_right")
+
+	var actions_panel := PanelContainer.new()
+	actions_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions_panel.position = Vector2(-154, -178)
+	layer.add_child(actions_panel)
+	var actions := VBoxContainer.new()
+	actions_panel.add_child(actions)
+	_add_action_button(actions, "CONSTRUIR", _try_build)
+	_add_action_button(actions, "FERRAMENTA", _toggle_tool)
+	_add_action_button(actions, "CÂMERA", _toggle_camera)
+	_add_action_button(actions, "MODO", _toggle_mode)
+
+func _add_hold_button(parent: Control, caption: String, action_name: String) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(48, 48)
+	parent.add_child(button)
+	if action_name != "":
+		button.button_down.connect(_press_action.bind(action_name))
+		button.button_up.connect(_release_action.bind(action_name))
+
+func _add_action_button(parent: Control, caption: String, callback: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(126, 42)
+	parent.add_child(button)
+	button.pressed.connect(callback)
+
+func _press_action(action_name: String) -> void:
+	Input.action_press(action_name)
+
+func _release_action(action_name: String) -> void:
+	Input.action_release(action_name)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * 0.0025
-		pitch = clampf(pitch - event.relative.y * 0.002, -1.1, 0.65)
-		player.rotation.y = yaw
-		camera_pivot.rotation.x = pitch
+		_rotate_view(event.relative)
+	elif event is InputEventScreenDrag:
+		_rotate_view(event.relative)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_R:
-				tool_is_mortar = not tool_is_mortar
-				_update_ui()
+				_toggle_tool()
 			KEY_C:
-				first_person = not first_person
-				camera.position = Vector3(0, 0.15, 0.0) if first_person else Vector3(0, 0.15, 3.2)
+				_toggle_camera()
 			KEY_TAB:
-				free_mode = not free_mode
-				_update_ui()
+				_toggle_mode()
 			KEY_E:
 				_try_build()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_try_build()
+		if not OS.has_feature("mobile"):
+			_try_build()
+
+func _rotate_view(relative: Vector2) -> void:
+	yaw -= relative.x * 0.0025
+	pitch = clampf(pitch - relative.y * 0.002, -1.1, 0.65)
+	player.rotation.y = yaw
+	camera_pivot.rotation.x = pitch
+
+func _toggle_tool() -> void:
+	tool_is_mortar = not tool_is_mortar
+	_update_ui()
+
+func _toggle_camera() -> void:
+	first_person = not first_person
+	camera.position = Vector3(0, 0.15, 0.0) if first_person else Vector3(0, 0.15, 3.2)
+
+func _toggle_mode() -> void:
+	free_mode = not free_mode
+	_update_ui()
 
 func _physics_process(delta: float) -> void:
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -149,7 +222,7 @@ func _try_build() -> void:
 		mortar_positions[key] = true
 		_spawn_mortar(Vector3(x, y - 0.025, z))
 		tool_is_mortar = false
-		status_label.text = "Argamassa aplicada. Agora selecione tijolo (R) e assente."
+		status_label.text = "Argamassa aplicada. Selecione tijolo."
 	else:
 		if not mortar_positions.has(key):
 			status_label.text = "Aplique argamassa antes de assentar."
@@ -158,7 +231,8 @@ func _try_build() -> void:
 		mortar_positions.erase(key)
 		placed_bricks += 1
 		tool_is_mortar = true
-		status_label.text = "Tijolo assentado: %d/%d" % [placed_bricks, MAX_BRICKS]
+		if not free_mode and placed_bricks >= MISSION_TARGET:
+			mission_complete = true
 	_update_ui()
 
 func _spawn_brick(pos: Vector3) -> void:
@@ -193,5 +267,10 @@ func _spawn_mortar(pos: Vector3) -> void:
 func _update_ui() -> void:
 	if status_label == null:
 		return
-	status_label.text = ("Modo livre" if free_mode else "Missão: construa 20 tijolos") + " | " + ("Argamassa" if tool_is_mortar else "Tijolo")
+	if mission_complete:
+		status_label.text = "MISSÃO CONCLUÍDA: 20 tijolos!"
+	elif free_mode:
+		status_label.text = "Modo livre | " + ("Argamassa" if tool_is_mortar else "Tijolo")
+	else:
+		status_label.text = "Missão: %d/%d | %s" % [mini(placed_bricks, MISSION_TARGET), MISSION_TARGET, "Argamassa" if tool_is_mortar else "Tijolo"]
 	inventory_label.text = "Tijolos assentados: %d | Estoque: %d" % [placed_bricks, MAX_BRICKS - placed_bricks]
