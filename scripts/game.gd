@@ -219,16 +219,30 @@ func _get_build_target() -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 12.0)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or hit.collider != get_node_or_null("Foundation"):
+	if hit.is_empty():
+		return {}
+
+	var layer := 0
+	var support := hit.collider as Node3D
+	if support == get_node_or_null("Foundation"):
+		layer = 0
+	elif support is StaticBody3D and support.name == "Brick":
+		if (hit.normal as Vector3).y < 0.65:
+			return {}
+		layer = int(round((support.position.y - 0.29) / BRICK_SIZE.y)) + 1
+	else:
+		return {}
+
+	if layer > 12:
 		return {}
 	var point: Vector3 = hit.position
 	var x := snappedf(point.x, BRICK_SIZE.x)
 	var z := -3.0 + snappedf(point.z + 3.0, BRICK_SIZE.z)
 	if absf(x) > 2.5 - BRICK_SIZE.x * 0.5 or absf(z + 3.0) > 0.75 - BRICK_SIZE.z * 0.5:
 		return {}
-	var y := 0.18 + BRICK_SIZE.y * 0.5
-	var key := "%.2f:%.2f:0" % [x, z]
-	return {"position": Vector3(x, y, z), "key": key}
+	var y := 0.18 + BRICK_SIZE.y * 0.5 + BRICK_SIZE.y * layer
+	var key := "%.2f:%.2f:%d" % [x, z, layer]
+	return {"position": Vector3(x, y, z), "key": key, "layer": layer}
 
 func _update_build_preview() -> void:
 	if preview_mesh == null:
@@ -276,7 +290,7 @@ func _try_build() -> void:
 		return
 	if tool_is_mortar:
 		mortar_positions[key] = true
-		_spawn_mortar(Vector3(pos.x, 0.198, pos.z))
+		_spawn_mortar(Vector3(pos.x, pos.y - BRICK_SIZE.y * 0.5 + 0.018, pos.z))
 		tool_is_mortar = false
 		status_label.text = "Argamassa aplicada no local. Assente o tijolo."
 	else:
@@ -294,6 +308,7 @@ func _try_build() -> void:
 
 func _spawn_brick(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
+	body.name = "Brick"
 	var mesh_node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = BRICK_SIZE
