@@ -1,0 +1,197 @@
+extends Node3D
+
+const BRICK_SIZE := Vector3(0.48, 0.22, 0.24)
+const ROW_LENGTH := 8
+const MAX_BRICKS := 80
+
+var placed_bricks := 0
+var tool_is_mortar := true
+var free_mode := true
+var first_person := true
+var mortar_positions: Dictionary = {}
+var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera: Camera3D
+var status_label: Label
+var inventory_label: Label
+var yaw := 0.0
+var pitch := -0.18
+
+func _ready() -> void:
+	_build_world()
+	_build_player()
+	_build_ui()
+	_update_ui()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _build_world() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -25, 0)
+	sun.light_energy = 1.2
+	add_child(sun)
+
+	var ground := StaticBody3D.new()
+	ground.name = "Ground"
+	var ground_mesh := MeshInstance3D.new()
+	var plane := BoxMesh.new()
+	plane.size = Vector3(30, 0.2, 30)
+	ground_mesh.mesh = plane
+	var ground_mat := StandardMaterial3D.new()
+	ground_mat.albedo_color = Color(0.38, 0.30, 0.20)
+	ground_mesh.material_override = ground_mat
+	ground.add_child(ground_mesh)
+	var ground_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = plane.size
+	ground_shape.shape = box
+	ground.add_child(ground_shape)
+	ground.position.y = -0.1
+	add_child(ground)
+
+	var slab := MeshInstance3D.new()
+	var slab_mesh := BoxMesh.new()
+	slab_mesh.size = Vector3(5.0, 0.18, 1.5)
+	slab.mesh = slab_mesh
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.48, 0.48, 0.45)
+	slab.material_override = concrete
+	slab.position = Vector3(0, 0.09, -3)
+	add_child(slab)
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.position = Vector3(0, 1.0, 2.5)
+	add_child(player)
+
+	var shape_node := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.7
+	shape_node.shape = capsule
+	player.add_child(shape_node)
+
+	camera_pivot = Node3D.new()
+	camera_pivot.position.y = 0.65
+	player.add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.position = Vector3(0, 0.15, 3.2)
+	camera.current = true
+	camera_pivot.add_child(camera)
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(12, 12)
+	panel.custom_minimum_size = Vector2(320, 105)
+	layer.add_child(panel)
+	var column := VBoxContainer.new()
+	panel.add_child(column)
+	status_label = Label.new()
+	column.add_child(status_label)
+	inventory_label = Label.new()
+	column.add_child(inventory_label)
+	var hint := Label.new()
+	hint.text = "WASD mover | Mouse olhar | E colocar | R ferramenta | C câmera | TAB modo"
+	column.add_child(hint)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * 0.0025
+		pitch = clampf(pitch - event.relative.y * 0.002, -1.1, 0.65)
+		player.rotation.y = yaw
+		camera_pivot.rotation.x = pitch
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_R:
+				tool_is_mortar = not tool_is_mortar
+				_update_ui()
+			KEY_C:
+				first_person = not first_person
+				camera.position = Vector3(0, 0.15, 0.0) if first_person else Vector3(0, 0.15, 3.2)
+			KEY_TAB:
+				free_mode = not free_mode
+				_update_ui()
+			KEY_E:
+				_try_build()
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_try_build()
+
+func _physics_process(delta: float) -> void:
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := (player.transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	if direction:
+		player.velocity.x = direction.x * 4.0
+		player.velocity.z = direction.z * 4.0
+	else:
+		player.velocity.x = move_toward(player.velocity.x, 0.0, 16.0 * delta)
+		player.velocity.z = move_toward(player.velocity.z, 0.0, 16.0 * delta)
+	if not player.is_on_floor():
+		player.velocity.y -= 22.0 * delta
+	else:
+		player.velocity.y = 0.0
+	player.move_and_slide()
+
+func _try_build() -> void:
+	if placed_bricks >= MAX_BRICKS:
+		status_label.text = "Estoque de tijolos esgotado."
+		return
+	var slot := placed_bricks
+	var row := int(slot / ROW_LENGTH)
+	var col := slot % ROW_LENGTH
+	var x := (float(col) - float(ROW_LENGTH - 1) / 2.0) * BRICK_SIZE.x
+	var y := 0.18 + float(row) * BRICK_SIZE.y
+	var z := -3.0
+	var key := str(row) + ":" + str(col)
+	if tool_is_mortar:
+		mortar_positions[key] = true
+		_spawn_mortar(Vector3(x, y - 0.025, z))
+		tool_is_mortar = false
+		status_label.text = "Argamassa aplicada. Agora selecione tijolo (R) e assente."
+	else:
+		if not mortar_positions.has(key):
+			status_label.text = "Aplique argamassa antes de assentar."
+			return
+		_spawn_brick(Vector3(x, y + BRICK_SIZE.y / 2.0, z))
+		mortar_positions.erase(key)
+		placed_bricks += 1
+		tool_is_mortar = true
+		status_label.text = "Tijolo assentado: %d/%d" % [placed_bricks, MAX_BRICKS]
+	_update_ui()
+
+func _spawn_brick(pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var mesh_node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = BRICK_SIZE
+	mesh_node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.62, 0.24, 0.13)
+	mesh_node.material_override = mat
+	body.add_child(mesh_node)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = BRICK_SIZE
+	collision.shape = shape
+	body.add_child(collision)
+	body.position = pos
+	add_child(body)
+
+func _spawn_mortar(pos: Vector3) -> void:
+	var mesh_node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(BRICK_SIZE.x * 0.92, 0.035, BRICK_SIZE.z * 0.92)
+	mesh_node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.53, 0.48)
+	mesh_node.material_override = mat
+	mesh_node.position = pos
+	add_child(mesh_node)
+
+func _update_ui() -> void:
+	if status_label == null:
+		return
+	status_label.text = ("Modo livre" if free_mode else "Missão: construa 20 tijolos") + " | " + ("Argamassa" if tool_is_mortar else "Tijolo")
+	inventory_label.text = "Tijolos assentados: %d | Estoque: %d" % [placed_bricks, MAX_BRICKS - placed_bricks]
