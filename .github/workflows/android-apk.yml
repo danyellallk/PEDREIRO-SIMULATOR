@@ -70,6 +70,9 @@ jobs:
           test -s builds/PedreiroSimulator.apk
           file builds/PedreiroSimulator.apk
           unzip -t builds/PedreiroSimulator.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose builds/PedreiroSimulator.apk
           unzip -l builds/PedreiroSimulator.apk | grep -q 'lib/arm64-v8a/libgodot_android.so'
           ls -lh builds/PedreiroSimulator.apk
 
