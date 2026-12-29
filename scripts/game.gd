@@ -573,8 +573,15 @@ func _add_demo_wall_brick() -> void:
 	var x := -1.70 + float(col) * 0.68 + offset
 	if x > 2.05:
 		x -= 0.34
-	var brick := _add_box(demo_wall_root, Vector3(0.64, 0.28, 0.34), Vector3(x, 0.20 + float(row) * 0.29, 0), Color(0.62, 0.24, 0.14), "Tijolo_Parede_Demo")
-	brick.material_override = _make_material(Color(0.62, 0.24, 0.14))
+	var brick_color := [Color(0.62, 0.24, 0.14), Color(0.66, 0.27, 0.16), Color(0.58, 0.21, 0.12)][demo_wall_count % 3]
+	var brick := _add_box(demo_wall_root, Vector3(0.64, 0.28, 0.34), Vector3(x, 0.20 + float(row) * 0.29, 0), brick_color, "Tijolo_Parede_Demo")
+	brick.material_override = _make_material(brick_color)
+	# Junta vertical de argamassa entre os tijolos, deixando o assentamento legível.
+	if col < 5:
+		_add_box(demo_wall_root, Vector3(0.035, 0.245, 0.355), Vector3(x + 0.322, 0.20 + float(row) * 0.29, 0), Color(0.57, 0.55, 0.50), "Junta_Vertical_Argamassa")
+	# Junta horizontal aparece somente depois que a primeira fiada está completa.
+	if col == 5 and row < 2:
+		_add_box(demo_wall_root, Vector3(4.35, 0.035, 0.355), Vector3(0.0, 0.345 + float(row) * 0.29, 0), Color(0.57, 0.55, 0.50), "Junta_Horizontal_Argamassa")
 	demo_wall_count += 1
 
 func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase: float) -> void:
