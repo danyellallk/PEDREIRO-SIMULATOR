@@ -209,7 +209,7 @@ func _build_ui() -> void:
 	actions_panel.anchor_right = 1.0
 	actions_panel.anchor_bottom = 1.0
 	actions_panel.offset_left = -190
-	actions_panel.offset_top = -242
+	actions_panel.offset_top = -310
 	actions_panel.offset_right = -12
 	actions_panel.offset_bottom = -12
 	game_hud.add_child(actions_panel)
@@ -511,8 +511,8 @@ func _refill_materials() -> void:
 		return
 	brick_stock = mini(brick_stock + 20, 40)
 	mortar_stock = mini(mortar_stock + 20, 40)
-	status_label.text = "Materiais reabastecidos no depósito."
 	_update_ui()
+	status_label.text = "Materiais reabastecidos no depósito."
 
 func _toggle_tool() -> void:
 	tool_is_mortar = not tool_is_mortar
