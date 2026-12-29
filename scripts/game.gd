@@ -418,7 +418,9 @@ func _build_environment() -> void:
 		bush.position = Vector3(bush_x, 0.35, -5.35)
 		add_child(bush)
 	_build_parked_car(Vector3(-5.2, 0.0, -9.0))
+	_build_delivery_truck(Vector3(5.4, 0.0, -9.0))
 	_build_neighborhood()
+	_build_worksite()
 
 func _build_parked_car(pos: Vector3) -> void:
 	var car := Node3D.new()
@@ -478,3 +480,79 @@ func _build_house(pos: Vector3, wall_color: Color, roof_color: Color, house_name
 		_add_box(house, Vector3(0.08, 1.15, 0.12), Vector3(window_x + 0.48, 1.72, 1.78), Color(0.90, 0.88, 0.82), "Moldura_Janela")
 	_add_box(house, Vector3(0.12, 1.0, 0.08), Vector3(0.25, 1.72, 1.82), Color(0.78, 0.80, 0.78), "Divisoria_Janela")
 	_add_box(house, Vector3(0.12, 1.0, 0.08), Vector3(2.0, 1.72, 1.82), Color(0.78, 0.80, 0.78), "Divisoria_Janela")
+
+
+func _build_worksite() -> void:
+	# Área organizada de materiais ao lado da fundação, sem bloquear a área de assentamento.
+	var yard := Node3D.new()
+	yard.name = "Deposito_Obra"
+	yard.position = Vector3(6.2, 0.0, -2.6)
+	add_child(yard)
+	_add_box(yard, Vector3(4.6, 0.08, 3.8), Vector3(0, 0.04, 0), Color(0.48, 0.40, 0.29), "Base_Deposito")
+	# Pilha de areia com volume irregular aproximado.
+	var sand := MeshInstance3D.new()
+	sand.name = "Pilha_Areia"
+	var sand_mesh := SphereMesh.new()
+	sand_mesh.radius = 1.0
+	sand_mesh.height = 0.9
+	sand.mesh = sand_mesh
+	sand.scale = Vector3(1.45, 0.48, 0.92)
+	sand.position = Vector3(-1.25, 0.34, -0.65)
+	sand.material_override = _make_material(Color(0.72, 0.59, 0.36))
+	yard.add_child(sand)
+	# Sacos de cimento empilhados em duas camadas.
+	for row in range(2):
+		for bag in range(3):
+			var sack := _add_box(yard, Vector3(0.72, 0.25, 0.38), Vector3(0.65 + float(bag) * 0.12, 0.16 + float(row) * 0.27, -1.15 + float(bag) * 0.42), Color(0.76, 0.73, 0.64), "Saco_Cimento")
+			sack.rotation.y = deg_to_rad(-8.0 if row == 0 else 8.0)
+	# Tijolos organizados sobre um pallet.
+	_add_box(yard, Vector3(1.35, 0.12, 0.92), Vector3(0.95, 0.12, 0.72), Color(0.43, 0.27, 0.16), "Pallet_Madeira")
+	for layer in range(3):
+		for brick in range(4):
+			var brick_mesh := _add_box(yard, Vector3(0.43, 0.18, 0.22), Vector3(0.48 + float(brick) * 0.31, 0.27 + float(layer) * 0.19, 0.40 + float(layer % 2) * 0.22), Color(0.60, 0.23, 0.13), "Tijolos_Estoque")
+			brick_mesh.rotation.y = deg_to_rad(90.0 if layer % 2 == 1 else 0.0)
+	# Tábuas e peças de madeira.
+	for plank in range(4):
+		var board := _add_box(yard, Vector3(1.45, 0.09, 0.16), Vector3(-0.95, 0.13 + float(plank) * 0.10, 1.15), Color(0.42, 0.25, 0.12), "Tabua_Madeira")
+		board.rotation.y = deg_to_rad(-12.0)
+	# Betoneira com tambor inclinado, estrutura, rodas e boca.
+	var mixer := Node3D.new()
+	mixer.name = "Betoneira"
+	mixer.position = Vector3(2.45, 0.0, -0.45)
+	yard.add_child(mixer)
+	var drum := _add_cylinder(mixer, 0.48, 0.95, Vector3(0, 0.98, 0), Color(0.82, 0.36, 0.08), "Tambor_Betoneira")
+	drum.rotation.z = deg_to_rad(24.0)
+	_add_cylinder(mixer, 0.12, 0.95, Vector3(0, 0.85, 0), Color(0.20, 0.22, 0.22), "Eixo_Betoneira")
+	_add_box(mixer, Vector3(0.12, 0.78, 0.12), Vector3(-0.35, 0.42, 0), Color(0.18, 0.20, 0.20), "Perna_Betoneira")
+	_add_box(mixer, Vector3(0.12, 0.78, 0.12), Vector3(0.35, 0.42, 0), Color(0.18, 0.20, 0.20), "Perna_Betoneira")
+	_add_cylinder(mixer, 0.28, 0.12, Vector3(-0.58, 0.25, 0), Color(0.08, 0.08, 0.08), "Roda_Betoneira")
+	# Carrinho de mão.
+	var wheelbarrow := Node3D.new()
+	wheelbarrow.name = "Carrinho_Mao"
+	wheelbarrow.position = Vector3(-1.65, 0.0, 1.2)
+	yard.add_child(wheelbarrow)
+	_add_box(wheelbarrow, Vector3(0.72, 0.28, 0.62), Vector3(0, 0.72, 0), Color(0.42, 0.48, 0.50), "Bacia_Carrinho")
+	_add_box(wheelbarrow, Vector3(0.10, 0.08, 0.85), Vector3(0, 0.43, 0.48), Color(0.32, 0.22, 0.12), "Bracos_Carrinho")
+	_add_cylinder(wheelbarrow, 0.22, 0.14, Vector3(0, 0.23, -0.43), Color(0.07, 0.07, 0.07), "Roda_Carrinho")
+	# Pá encostada na lateral do depósito.
+	var shovel := Node3D.new()
+	shovel.name = "Pa"
+	shovel.position = Vector3(-2.05, 0.0, -1.35)
+	shovel.rotation.z = deg_to_rad(-18.0)
+	yard.add_child(shovel)
+	_add_cylinder(shovel, 0.035, 1.25, Vector3(0, 0.72, 0), Color(0.38, 0.24, 0.12), "Cabo_Pa")
+	_add_box(shovel, Vector3(0.25, 0.32, 0.06), Vector3(0, 0.08, 0), Color(0.42, 0.45, 0.46), "Lam ina_Pa")
+
+func _build_delivery_truck(pos: Vector3) -> void:
+	var truck := Node3D.new()
+	truck.name = "Caminhao_Materiais"
+	truck.position = pos
+	add_child(truck)
+	_add_box(truck, Vector3(2.15, 0.82, 1.25), Vector3(0.25, 0.72, 0), Color(0.83, 0.80, 0.68), "Carroceria_Caminhao")
+	_add_box(truck, Vector3(1.05, 1.15, 1.18), Vector3(-1.05, 0.88, 0), Color(0.82, 0.78, 0.64), "Cabine_Caminhao")
+	_add_box(truck, Vector3(0.68, 0.52, 0.035), Vector3(-1.05, 1.08, -0.61), Color(0.22, 0.39, 0.48), "Parabrisa_Caminhao")
+	_add_box(truck, Vector3(0.68, 0.52, 0.035), Vector3(-1.05, 1.08, 0.61), Color(0.22, 0.39, 0.48), "Vidro_Caminhao")
+	for wheel_x in [-1.0, 0.95]:
+		for wheel_z in [-0.67, 0.67]:
+			var tire := _add_cylinder(truck, 0.31, 0.18, Vector3(wheel_x, 0.32, wheel_z), Color(0.035, 0.035, 0.04), "Pneu_Caminhao")
+			tire.rotation_degrees.z = 90.0
