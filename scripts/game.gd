@@ -418,6 +418,7 @@ func _build_environment() -> void:
 		bush.position = Vector3(bush_x, 0.35, -5.35)
 		add_child(bush)
 	_build_parked_car(Vector3(-5.2, 0.0, -9.0))
+	_build_neighborhood()
 
 func _build_parked_car(pos: Vector3) -> void:
 	var car := Node3D.new()
@@ -444,3 +445,36 @@ func _build_parked_car(pos: Vector3) -> void:
 	for lamp_x in [-1.18, 1.18]:
 		_add_box(car, Vector3(0.16, 0.18, 0.035), Vector3(lamp_x, 0.76, -0.64), Color(0.95, 0.88, 0.62), "Farol")
 		_add_box(car, Vector3(0.16, 0.16, 0.035), Vector3(lamp_x, 0.76, 0.64), Color(0.72, 0.08, 0.06), "Lanterna")
+
+
+func _build_neighborhood() -> void:
+	_build_house(Vector3(-8.0, 0.0, -13.9), Color(0.82, 0.72, 0.56), Color(0.55, 0.20, 0.14), "Casa_Amarela")
+	_build_house(Vector3(7.2, 0.0, -13.9), Color(0.72, 0.78, 0.78), Color(0.20, 0.30, 0.42), "Casa_Azul")
+	# Muros baixos e portoes em frente as casas.
+	for wall_x in [-11.2, -4.8, 4.0, 10.4]:
+		_add_box(self, Vector3(0.18, 1.05, 0.18), Vector3(wall_x, 0.52, -12.35), Color(0.68, 0.66, 0.60), "Pilar_Muro")
+	_add_box(self, Vector3(2.7, 0.85, 0.12), Vector3(-8.0, 0.43, -12.35), Color(0.22, 0.24, 0.25), "Portao_Metalico")
+	_add_box(self, Vector3(2.7, 0.85, 0.12), Vector3(7.2, 0.43, -12.35), Color(0.22, 0.24, 0.25), "Portao_Metalico")
+
+func _build_house(pos: Vector3, wall_color: Color, roof_color: Color, house_name: String) -> void:
+	var house := Node3D.new()
+	house.name = house_name
+	house.position = pos
+	add_child(house)
+	# Corpo, platibanda e cobertura plana, comuns em casas urbanas brasileiras.
+	_add_box(house, Vector3(5.8, 2.75, 3.35), Vector3(0, 1.38, 0), wall_color, "Paredes")
+	_add_box(house, Vector3(6.05, 0.22, 3.58), Vector3(0, 2.86, 0), Color(0.82, 0.81, 0.76), "Laje_Cobertura")
+	_add_box(house, Vector3(6.15, 0.18, 3.68), Vector3(0, 3.05, 0), roof_color, "Platibanda")
+	# Fachada voltada para a rua.
+	_add_box(house, Vector3(1.05, 2.15, 0.10), Vector3(-1.55, 1.08, 1.73), Color(0.28, 0.16, 0.10), "Porta_Entrada")
+	_add_box(house, Vector3(0.88, 1.05, 0.08), Vector3(0.25, 1.72, 1.73), Color(0.18, 0.40, 0.52), "Janela_Esquerda")
+	_add_box(house, Vector3(0.88, 1.05, 0.08), Vector3(2.0, 1.72, 1.73), Color(0.18, 0.40, 0.52), "Janela_Direita")
+	_add_box(house, Vector3(1.08, 0.10, 0.16), Vector3(0.25, 2.30, 1.78), Color(0.90, 0.88, 0.82), "Peitoril_Janela")
+	_add_box(house, Vector3(1.08, 0.10, 0.16), Vector3(2.0, 2.30, 1.78), Color(0.90, 0.88, 0.82), "Peitoril_Janela")
+	_add_box(house, Vector3(1.22, 0.14, 0.42), Vector3(-1.55, 2.22, 1.86), roof_color, "Marquise")
+	# Molduras simples para dar profundidade as aberturas.
+	for window_x in [0.25, 2.0]:
+		_add_box(house, Vector3(0.08, 1.15, 0.12), Vector3(window_x - 0.48, 1.72, 1.78), Color(0.90, 0.88, 0.82), "Moldura_Janela")
+		_add_box(house, Vector3(0.08, 1.15, 0.12), Vector3(window_x + 0.48, 1.72, 1.78), Color(0.90, 0.88, 0.82), "Moldura_Janela")
+	_add_box(house, Vector3(0.12, 1.0, 0.08), Vector3(0.25, 1.72, 1.82), Color(0.78, 0.80, 0.78), "Divisoria_Janela")
+	_add_box(house, Vector3(0.12, 1.0, 0.08), Vector3(2.0, 1.72, 1.82), Color(0.78, 0.80, 0.78), "Divisoria_Janela")
