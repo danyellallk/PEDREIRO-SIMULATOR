@@ -75,6 +75,7 @@ var joystick_vector := Vector2.ZERO
 var game_hud: Control
 var main_menu: Control
 var loading_overlay: Control
+var pause_menu: Control
 
 func _ready() -> void:
 	_build_world()
@@ -82,8 +83,6 @@ func _ready() -> void:
 	_build_build_preview()
 	_build_ui()
 	_update_ui()
-	if not OS.has_feature("mobile"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
@@ -215,6 +214,7 @@ func _build_ui() -> void:
 	_add_action_button(actions, "FERRAMENTA", _toggle_tool)
 	_add_action_button(actions, "CÂMERA", _toggle_camera)
 	_add_action_button(actions, "MODO", _toggle_mode)
+	_add_action_button(actions, "PAUSAR", _toggle_pause)
 
 	var look_hint := Label.new()
 	look_hint.text = "ARRASTE O LADO DIREITO PARA OLHAR"
@@ -317,6 +317,32 @@ func _build_ui() -> void:
 	loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	loading_tip.add_theme_font_size_override("font_size", 12)
 	loading_column.add_child(loading_tip)
+	pause_menu = Control.new()
+	pause_menu.name = "MenuPausa"
+	pause_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_menu.visible = false
+	layer.add_child(pause_menu)
+	var pause_bg := ColorRect.new()
+	pause_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_bg.color = Color(0.015, 0.025, 0.04, 0.88)
+	pause_menu.add_child(pause_bg)
+	var pause_center := CenterContainer.new()
+	pause_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_menu.add_child(pause_center)
+	var pause_card := PanelContainer.new()
+	pause_card.custom_minimum_size = Vector2(280, 210)
+	pause_center.add_child(pause_card)
+	var pause_column := VBoxContainer.new()
+	pause_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	pause_column.add_theme_constant_override("separation", 12)
+	pause_card.add_child(pause_column)
+	var pause_title := Label.new()
+	pause_title.text = "JOGO PAUSADO"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title.add_theme_font_size_override("font_size", 24)
+	pause_column.add_child(pause_title)
+	_add_action_button(pause_column, "CONTINUAR", _toggle_pause)
+	_add_action_button(pause_column, "VOLTAR AO MENU", _return_to_menu)
 	game_hud.visible = false
 
 func _on_joystick_changed(value: Vector2) -> void:
@@ -341,6 +367,26 @@ func _start_game() -> void:
 	_update_ui()
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _toggle_pause() -> void:
+	if not game_started and not pause_menu.visible:
+		return
+	var pausing := game_started
+	game_started = not pausing
+	pause_menu.visible = pausing
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pausing else Input.MOUSE_MODE_CAPTURED
+
+func _return_to_menu() -> void:
+	game_started = false
+	pause_menu.visible = false
+	game_hud.visible = false
+	main_menu.visible = true
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _add_hold_button(parent: Control, caption: String, action_name: String) -> void:
 	var button := Button.new()
