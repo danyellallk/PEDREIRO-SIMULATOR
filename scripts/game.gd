@@ -87,6 +87,9 @@ var demo_wall_timer := 0.0
 var demo_wall_count := 0
 var demo_wall_root: Node3D
 var camera_sensitivity := 0.0025
+var mixer_node: Node3D
+var mixer_drum: MeshInstance3D
+var mixer_running := false
 
 func _ready() -> void:
 	_build_world()
@@ -216,7 +219,7 @@ func _build_ui() -> void:
 	actions_panel.anchor_right = 1.0
 	actions_panel.anchor_bottom = 1.0
 	actions_panel.offset_left = -190
-	actions_panel.offset_top = -310
+	actions_panel.offset_top = -360
 	actions_panel.offset_right = -12
 	actions_panel.offset_bottom = -12
 	game_hud.add_child(actions_panel)
@@ -225,6 +228,7 @@ func _build_ui() -> void:
 	actions_panel.add_child(actions)
 	_add_action_button(actions, "CONSTRUIR", _try_build)
 	_add_action_button(actions, "REABASTECER", _refill_materials)
+	_add_action_button(actions, "BETONEIRA", _toggle_mixer)
 	_add_action_button(actions, "FERRAMENTA", _toggle_tool)
 	_add_action_button(actions, "CÂMERA", _toggle_camera)
 	_add_action_button(actions, "MODO", _toggle_mode)
@@ -512,6 +516,16 @@ func _rotate_view(relative: Vector2) -> void:
 	player.rotation.y = yaw
 	camera_pivot.rotation.x = pitch
 
+func _toggle_mixer() -> void:
+	if mixer_node == null:
+		status_label.text = "Betoneira indisponível nesta etapa."
+		return
+	if player.global_position.distance_to(mixer_node.global_position) > 3.5:
+		status_label.text = "Chegue perto da betoneira para operá-la."
+		return
+	mixer_running = not mixer_running
+	status_label.text = "Betoneira ligada: misturando concreto." if mixer_running else "Betoneira desligada."
+
 func _refill_materials() -> void:
 	if player.global_position.distance_to(Vector3(6.2, 0.0, -2.6)) > 3.2:
 		status_label.text = "Vá até o depósito para pegar materiais."
@@ -537,6 +551,8 @@ func _process(delta: float) -> void:
 	if game_started:
 		_update_build_preview()
 	worker_animation_time += delta
+	if game_started and mixer_running and is_instance_valid(mixer_drum):
+		mixer_drum.rotation.y += delta * 2.8
 	if game_started and demo_wall_count < 18:
 		demo_wall_timer += delta
 		if demo_wall_timer >= 1.25:
@@ -995,8 +1011,10 @@ func _build_worksite() -> void:
 	mixer.name = "Betoneira"
 	mixer.position = Vector3(2.45, 0.0, -0.45)
 	yard.add_child(mixer)
+	mixer_node = mixer
 	var drum := _add_cylinder(mixer, 0.48, 0.95, Vector3(0, 0.98, 0), Color(0.82, 0.36, 0.08), "Tambor_Betoneira")
 	drum.rotation.z = deg_to_rad(24.0)
+	mixer_drum = drum
 	_add_cylinder(mixer, 0.12, 0.95, Vector3(0, 0.85, 0), Color(0.20, 0.22, 0.22), "Eixo_Betoneira")
 	_add_box(mixer, Vector3(0.12, 0.78, 0.12), Vector3(-0.35, 0.42, 0), Color(0.18, 0.20, 0.20), "Perna_Betoneira")
 	_add_box(mixer, Vector3(0.12, 0.78, 0.12), Vector3(0.35, 0.42, 0), Color(0.18, 0.20, 0.20), "Perna_Betoneira")
