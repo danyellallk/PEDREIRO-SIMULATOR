@@ -80,6 +80,8 @@ var loading_overlay: Control
 var pause_menu: Control
 var settings_menu: Control
 var sun_light: DirectionalLight3D
+var worker_arm_pivots: Array[Node3D] = []
+var worker_animation_time := 0.0
 var camera_sensitivity := 0.0025
 
 func _ready() -> void:
@@ -132,6 +134,7 @@ func _build_world() -> void:
 	slab_body.position = Vector3(0, 0.09, -3)
 	add_child(slab_body)
 	_build_environment()
+	_build_workers()
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -526,9 +529,90 @@ func _toggle_mode() -> void:
 	free_mode = not free_mode
 	_update_ui()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if game_started:
 		_update_build_preview()
+	worker_animation_time += delta
+	for i in range(worker_arm_pivots.size()):
+		var arm := worker_arm_pivots[i]
+		if is_instance_valid(arm):
+			arm.rotation.z = sin(worker_animation_time * 2.1 + float(i) * 1.7) * 0.48
+
+func _build_workers() -> void:
+	# Trabalhadores visíveis no canteiro; braços animados para dar vida à obra.
+	_create_worker(Vector3(-3.35, 0.0, -2.25), Color(0.12, 0.30, 0.62), Color(0.95, 0.68, 0.12), 0.0)
+	_create_worker(Vector3(3.35, 0.0, -2.25), Color(0.82, 0.30, 0.12), Color(0.95, 0.68, 0.12), 1.7)
+
+func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase: float) -> void:
+	var worker := Node3D.new()
+	worker.name = "Trabalhador_Obra"
+	worker.position = pos
+	worker.rotation.y = PI if pos.x < 0.0 else 0.0
+	add_child(worker)
+
+	var shirt := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.27
+	torso_mesh.height = 0.92
+	shirt.mesh = torso_mesh
+	shirt.material_override = _make_material(shirt_color)
+	shirt.position = Vector3(0, 1.12, 0)
+	worker.add_child(shirt)
+
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.19
+	head_mesh.height = 0.38
+	head.mesh = head_mesh
+	head.material_override = _make_material(Color(0.68, 0.46, 0.32))
+	head.position = Vector3(0, 1.82, 0)
+	worker.add_child(head)
+
+	var helmet := MeshInstance3D.new()
+	var helmet_mesh := SphereMesh.new()
+	helmet_mesh.radius = 0.22
+	helmet_mesh.height = 0.16
+	helmet.mesh = helmet_mesh
+	helmet.material_override = _make_material(helmet_color)
+	helmet.scale = Vector3(1.0, 0.55, 1.0)
+	helmet.position = Vector3(0, 1.99, 0)
+	worker.add_child(helmet)
+
+	for side in [-1.0, 1.0]:
+		var leg := MeshInstance3D.new()
+		var leg_mesh := CylinderMesh.new()
+		leg_mesh.top_radius = 0.085
+		leg_mesh.bottom_radius = 0.10
+		leg_mesh.height = 0.72
+		leg.mesh = leg_mesh
+		leg.material_override = _make_material(Color(0.16, 0.18, 0.20))
+		leg.position = Vector3(side * 0.13, 0.38, 0)
+		worker.add_child(leg)
+
+		var arm_pivot := Node3D.new()
+		arm_pivot.position = Vector3(side * 0.29, 1.43, 0)
+		worker.add_child(arm_pivot)
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CylinderMesh.new()
+		arm_mesh.top_radius = 0.075
+		arm_mesh.bottom_radius = 0.09
+		arm_mesh.height = 0.62
+		arm.mesh = arm_mesh
+		arm.material_override = _make_material(shirt_color.darkened(0.12))
+		arm.position = Vector3(0, -0.28, 0)
+		arm_pivot.add_child(arm)
+		worker_arm_pivots.append(arm_pivot)
+		if side > 0.0 and pos.x > 0.0:
+			var tool_handle := MeshInstance3D.new()
+			var handle_mesh := CylinderMesh.new()
+			handle_mesh.top_radius = 0.025
+			handle_mesh.bottom_radius = 0.025
+			handle_mesh.height = 0.85
+			tool_handle.mesh = handle_mesh
+			tool_handle.material_override = _make_material(Color(0.38, 0.23, 0.12))
+			tool_handle.position = Vector3(0.10, -0.42, 0.04)
+			arm_pivot.add_child(tool_handle)
+	worker.rotation.y += phase * 0.05
 
 func _get_build_target() -> Dictionary:
 	var screen_center := get_viewport().get_visible_rect().size * 0.5
