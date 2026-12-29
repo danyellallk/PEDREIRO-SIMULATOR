@@ -76,6 +76,9 @@ var game_hud: Control
 var main_menu: Control
 var loading_overlay: Control
 var pause_menu: Control
+var settings_menu: Control
+var sun_light: DirectionalLight3D
+var camera_sensitivity := 0.0025
 
 func _ready() -> void:
 	_build_world()
@@ -85,7 +88,8 @@ func _ready() -> void:
 	_update_ui()
 
 func _build_world() -> void:
-	var sun := DirectionalLight3D.new()
+	sun_light = DirectionalLight3D.new()
+	var sun := sun_light
 	sun.rotation_degrees = Vector3(-55, -25, 0)
 	sun.light_energy = 1.2
 	add_child(sun)
@@ -330,7 +334,7 @@ func _build_ui() -> void:
 	pause_center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_menu.add_child(pause_center)
 	var pause_card := PanelContainer.new()
-	pause_card.custom_minimum_size = Vector2(280, 210)
+	pause_card.custom_minimum_size = Vector2(300, 270)
 	pause_center.add_child(pause_card)
 	var pause_column := VBoxContainer.new()
 	pause_column.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -342,8 +346,69 @@ func _build_ui() -> void:
 	pause_title.add_theme_font_size_override("font_size", 24)
 	pause_column.add_child(pause_title)
 	_add_action_button(pause_column, "CONTINUAR", _toggle_pause)
+	_add_action_button(pause_column, "CONFIGURAÇÕES", _open_settings)
 	_add_action_button(pause_column, "VOLTAR AO MENU", _return_to_menu)
+
+	settings_menu = Control.new()
+	settings_menu.name = "Configuracoes"
+	settings_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_menu.visible = false
+	layer.add_child(settings_menu)
+	var settings_bg := ColorRect.new()
+	settings_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_bg.color = Color(0.015, 0.025, 0.04, 0.94)
+	settings_menu.add_child(settings_bg)
+	var settings_center := CenterContainer.new()
+	settings_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_menu.add_child(settings_center)
+	var settings_card := PanelContainer.new()
+	settings_card.custom_minimum_size = Vector2(310, 290)
+	settings_center.add_child(settings_card)
+	var settings_column := VBoxContainer.new()
+	settings_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	settings_column.add_theme_constant_override("separation", 12)
+	settings_card.add_child(settings_column)
+	var settings_title := Label.new()
+	settings_title.text = "CONFIGURAÇÕES"
+	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_title.add_theme_font_size_override("font_size", 22)
+	settings_column.add_child(settings_title)
+	var sensitivity_label := Label.new()
+	sensitivity_label.text = "Sensibilidade da câmera"
+	settings_column.add_child(sensitivity_label)
+	var sensitivity_slider := HSlider.new()
+	sensitivity_slider.name = "SensibilidadeCamera"
+	sensitivity_slider.min_value = 0.001
+	sensitivity_slider.max_value = 0.006
+	sensitivity_slider.step = 0.0005
+	sensitivity_slider.value = camera_sensitivity
+	settings_column.add_child(sensitivity_slider)
+	sensitivity_slider.value_changed.connect(_set_camera_sensitivity)
+	var quality_label := Label.new()
+	quality_label.text = "Qualidade gráfica"
+	settings_column.add_child(quality_label)
+	var quality_select := OptionButton.new()
+	quality_select.name = "QualidadeGrafica"
+	quality_select.add_item("Desempenho")
+	quality_select.add_item("Equilibrado")
+	quality_select.select(0)
+	settings_column.add_child(quality_select)
+	quality_select.item_selected.connect(_set_graphics_quality)
+	_add_action_button(settings_column, "VOLTAR", _close_settings)
 	game_hud.visible = false
+
+func _open_settings() -> void:
+	settings_menu.visible = true
+
+func _close_settings() -> void:
+	settings_menu.visible = false
+
+func _set_camera_sensitivity(value: float) -> void:
+	camera_sensitivity = value
+
+func _set_graphics_quality(index: int) -> void:
+	if sun_light != null:
+		sun_light.shadow_enabled = index == 1
 
 func _on_joystick_changed(value: Vector2) -> void:
 	joystick_vector = value
@@ -380,6 +445,7 @@ func _toggle_pause() -> void:
 func _return_to_menu() -> void:
 	game_started = false
 	pause_menu.visible = false
+	settings_menu.visible = false
 	game_hud.visible = false
 	main_menu.visible = true
 	if not OS.has_feature("mobile"):
@@ -431,8 +497,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_build()
 
 func _rotate_view(relative: Vector2) -> void:
-	yaw -= relative.x * 0.0025
-	pitch = clampf(pitch - relative.y * 0.002, -1.1, 0.65)
+	yaw -= relative.x * camera_sensitivity
+	pitch = clampf(pitch - relative.y * camera_sensitivity * 0.8, -1.1, 0.65)
 	player.rotation.y = yaw
 	camera_pivot.rotation.x = pitch
 
