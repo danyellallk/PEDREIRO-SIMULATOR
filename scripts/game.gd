@@ -71,6 +71,7 @@ func _build_world() -> void:
 	slab_body.add_child(slab_collision)
 	slab_body.position = Vector3(0, 0.09, -3)
 	add_child(slab_body)
+	_build_environment()
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -346,3 +347,100 @@ func _update_ui() -> void:
 	else:
 		status_label.text = "Missão: %d/%d | %s" % [mini(placed_bricks, MISSION_TARGET), MISSION_TARGET, "Argamassa" if tool_is_mortar else "Tijolo"]
 	inventory_label.text = "Tijolos assentados: %d | Estoque: %d" % [placed_bricks, MAX_BRICKS - placed_bricks]
+
+
+func _make_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.9
+	return material
+
+func _add_box(parent: Node3D, box_size: Vector3, pos: Vector3, color: Color, object_name: String) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = object_name
+	var mesh := BoxMesh.new()
+	mesh.size = box_size
+	node.mesh = mesh
+	node.material_override = _make_material(color)
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+func _add_cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, object_name: String) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = object_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	node.mesh = mesh
+	node.material_override = _make_material(color)
+	node.position = pos
+	parent.add_child(node)
+	return node
+
+func _build_environment() -> void:
+	_add_box(self, Vector3(29.0, 0.12, 5.2), Vector3(0, 0.015, -9.0), Color(0.105, 0.115, 0.13), "Rua_Asfaltada")
+	for mark_x in range(-12, 13, 4):
+		_add_box(self, Vector3(1.8, 0.025, 0.12), Vector3(float(mark_x), 0.085, -9.0), Color(0.92, 0.88, 0.68), "Faixa_Central")
+	for side_z in [-5.95, -12.05]:
+		_add_box(self, Vector3(29.0, 0.22, 1.0), Vector3(0, 0.11, side_z), Color(0.58, 0.59, 0.56), "Calcada")
+		var curb_z := side_z + (0.58 if side_z < -9.0 else -0.58)
+		_add_box(self, Vector3(29.0, 0.24, 0.16), Vector3(0, 0.12, curb_z), Color(0.72, 0.72, 0.68), "Meio_Fio")
+		for joint_x in range(-13, 14, 2):
+			_add_box(self, Vector3(0.025, 0.012, 0.82), Vector3(float(joint_x), 0.226, side_z), Color(0.40, 0.41, 0.39), "Junta_Calcada")
+	for pole_x in [-11.0, 0.0, 11.0]:
+		var pole_z := -5.25
+		_add_cylinder(self, 0.085, 5.4, Vector3(pole_x, 2.7, pole_z), Color(0.18, 0.20, 0.21), "Poste_Iluminacao")
+		_add_box(self, Vector3(1.0, 0.075, 0.075), Vector3(pole_x + 0.42, 5.25, pole_z), Color(0.18, 0.20, 0.21), "Braco_Poste")
+		_add_box(self, Vector3(0.42, 0.14, 0.28), Vector3(pole_x + 0.86, 5.16, pole_z), Color(0.95, 0.84, 0.55), "Luminaria")
+	for tree_x in [-8.0, -3.5, 4.0, 8.0]:
+		for tree_z in [-5.35, -12.65]:
+			_add_box(self, Vector3(0.9, 0.12, 0.72), Vector3(tree_x, 0.08, tree_z), Color(0.28, 0.22, 0.15), "Canteiro")
+			_add_cylinder(self, 0.16, 1.65, Vector3(tree_x, 0.95, tree_z), Color(0.30, 0.18, 0.10), "Tronco_Arvore")
+			var crown := MeshInstance3D.new()
+			crown.name = "Copa_Arvore"
+			var crown_mesh := SphereMesh.new()
+			crown_mesh.radius = 0.82
+			crown_mesh.height = 1.55
+			crown.mesh = crown_mesh
+			crown.material_override = _make_material(Color(0.12, 0.34, 0.16))
+			crown.position = Vector3(tree_x, 2.05, tree_z)
+			add_child(crown)
+	for bush_x in [-6.0, 2.0, 6.0]:
+		var bush := MeshInstance3D.new()
+		bush.name = "Arbusto"
+		var bush_mesh := SphereMesh.new()
+		bush_mesh.radius = 0.42
+		bush_mesh.height = 0.65
+		bush.mesh = bush_mesh
+		bush.material_override = _make_material(Color(0.16, 0.38, 0.18))
+		bush.position = Vector3(bush_x, 0.35, -5.35)
+		add_child(bush)
+	_build_parked_car(Vector3(-5.2, 0.0, -9.0))
+
+func _build_parked_car(pos: Vector3) -> void:
+	var car := Node3D.new()
+	car.name = "Carro_Estacionado"
+	car.position = pos
+	add_child(car)
+	_add_box(car, Vector3(2.65, 0.68, 1.25), Vector3(0, 0.68, 0), Color(0.12, 0.28, 0.62), "Carroceria")
+	_add_box(car, Vector3(1.48, 0.62, 1.08), Vector3(-0.12, 1.27, 0), Color(0.10, 0.16, 0.22), "Cabine")
+	_add_box(car, Vector3(1.28, 0.42, 0.035), Vector3(-0.12, 1.30, -0.555), Color(0.24, 0.42, 0.52), "Para_Brisa")
+	_add_box(car, Vector3(1.28, 0.42, 0.035), Vector3(-0.12, 1.30, 0.555), Color(0.24, 0.42, 0.52), "Vidro_Traseiro")
+	for wheel_x in [-0.82, 0.88]:
+		for wheel_z in [-0.65, 0.65]:
+			var wheel := MeshInstance3D.new()
+			wheel.name = "Pneu"
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.34
+			wheel_mesh.bottom_radius = 0.34
+			wheel_mesh.height = 0.18
+			wheel.mesh = wheel_mesh
+			wheel.rotation_degrees.z = 90
+			wheel.material_override = _make_material(Color(0.035, 0.035, 0.04))
+			wheel.position = Vector3(wheel_x, 0.36, wheel_z)
+			car.add_child(wheel)
+	for lamp_x in [-1.18, 1.18]:
+		_add_box(car, Vector3(0.16, 0.18, 0.035), Vector3(lamp_x, 0.76, -0.64), Color(0.95, 0.88, 0.62), "Farol")
+		_add_box(car, Vector3(0.16, 0.16, 0.035), Vector3(lamp_x, 0.76, 0.64), Color(0.72, 0.08, 0.06), "Lanterna")
