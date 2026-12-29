@@ -368,9 +368,6 @@ func _start_game() -> void:
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	if not OS.has_feature("mobile"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
 func _toggle_pause() -> void:
 	if not game_started and not pause_menu.visible:
 		return
@@ -420,7 +417,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_toggle_pause()
 			KEY_R:
 				_toggle_tool()
 			KEY_C:
