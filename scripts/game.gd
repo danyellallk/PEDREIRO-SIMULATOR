@@ -56,6 +56,8 @@ const MAX_BRICKS := 80
 const MISSION_TARGET := 20
 
 var placed_bricks := 0
+var brick_stock := 40
+var mortar_stock := 40
 var tool_is_mortar := true
 var free_mode := true
 var first_person := false
@@ -215,6 +217,7 @@ func _build_ui() -> void:
 	actions.add_theme_constant_override("separation", 7)
 	actions_panel.add_child(actions)
 	_add_action_button(actions, "CONSTRUIR", _try_build)
+	_add_action_button(actions, "REABASTECER", _refill_materials)
 	_add_action_button(actions, "FERRAMENTA", _toggle_tool)
 	_add_action_button(actions, "CÂMERA", _toggle_camera)
 	_add_action_button(actions, "MODO", _toggle_mode)
@@ -502,6 +505,15 @@ func _rotate_view(relative: Vector2) -> void:
 	player.rotation.y = yaw
 	camera_pivot.rotation.x = pitch
 
+func _refill_materials() -> void:
+	if player.global_position.distance_to(Vector3(6.2, 0.0, -2.6)) > 3.2:
+		status_label.text = "Vá até o depósito para pegar materiais."
+		return
+	brick_stock = mini(brick_stock + 20, 40)
+	mortar_stock = mini(mortar_stock + 20, 40)
+	status_label.text = "Materiais reabastecidos no depósito."
+	_update_ui()
+
 func _toggle_tool() -> void:
 	tool_is_mortar = not tool_is_mortar
 	_update_ui()
@@ -587,7 +599,13 @@ func _physics_process(delta: float) -> void:
 
 func _try_build() -> void:
 	if placed_bricks >= MAX_BRICKS:
-		status_label.text = "Estoque de tijolos esgotado."
+		status_label.text = "Limite de construção desta etapa atingido."
+		return
+	if tool_is_mortar and mortar_stock <= 0:
+		status_label.text = "Sem argamassa. Reabasteça no depósito."
+		return
+	if not tool_is_mortar and brick_stock <= 0:
+		status_label.text = "Sem tijolos. Reabasteça no depósito."
 		return
 	var target := _get_build_target()
 	if target.is_empty():
@@ -599,6 +617,7 @@ func _try_build() -> void:
 		status_label.text = "Esse espaço já está ocupado."
 		return
 	if tool_is_mortar:
+		mortar_stock -= 1
 		mortar_positions[key] = true
 		_spawn_mortar(Vector3(pos.x, pos.y - BRICK_SIZE.y * 0.5 + 0.018, pos.z))
 		tool_is_mortar = false
@@ -607,6 +626,7 @@ func _try_build() -> void:
 		if not mortar_positions.has(key):
 			status_label.text = "Aplique argamassa neste local primeiro."
 			return
+		brick_stock -= 1
 		_spawn_brick(pos)
 		mortar_positions.erase(key)
 		occupied_positions[key] = true
@@ -655,7 +675,7 @@ func _update_ui() -> void:
 		status_label.text = "Modo livre | " + ("Argamassa" if tool_is_mortar else "Tijolo")
 	else:
 		status_label.text = "Missão: %d/%d | %s" % [mini(placed_bricks, MISSION_TARGET), MISSION_TARGET, "Argamassa" if tool_is_mortar else "Tijolo"]
-	inventory_label.text = "Tijolos assentados: %d | Estoque: %d" % [placed_bricks, MAX_BRICKS - placed_bricks]
+	inventory_label.text = "Assentados: %d | Tijolos: %d | Argamassa: %d" % [placed_bricks, brick_stock, mortar_stock]
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
