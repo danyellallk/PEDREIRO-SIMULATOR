@@ -83,6 +83,9 @@ var sun_light: DirectionalLight3D
 var worker_arm_pivots: Array[Node3D] = []
 var worker_bodies: Array[Node3D] = []
 var worker_animation_time := 0.0
+var demo_wall_timer := 0.0
+var demo_wall_count := 0
+var demo_wall_root: Node3D
 var camera_sensitivity := 0.0025
 
 func _ready() -> void:
@@ -534,6 +537,11 @@ func _process(delta: float) -> void:
 	if game_started:
 		_update_build_preview()
 	worker_animation_time += delta
+	if game_started and demo_wall_count < 18:
+		demo_wall_timer += delta
+		if demo_wall_timer >= 1.25:
+			demo_wall_timer = 0.0
+			_add_demo_wall_brick()
 	for i in range(worker_arm_pivots.size()):
 		var arm := worker_arm_pivots[i]
 		if is_instance_valid(arm):
@@ -548,8 +556,26 @@ func _process(delta: float) -> void:
 
 func _build_workers() -> void:
 	# Trabalhadores visíveis no canteiro; braços animados para dar vida à obra.
-	_create_worker(Vector3(-3.35, 0.0, -2.25), Color(0.12, 0.30, 0.62), Color(0.95, 0.68, 0.12), 0.0)
-	_create_worker(Vector3(3.35, 0.0, -2.25), Color(0.82, 0.30, 0.12), Color(0.95, 0.68, 0.12), 1.7)
+	_create_worker(Vector3(-3.05, 0.0, -4.05), Color(0.12, 0.30, 0.62), Color(0.95, 0.68, 0.12), 0.0)
+	_create_worker(Vector3(3.05, 0.0, -4.05), Color(0.82, 0.30, 0.12), Color(0.95, 0.68, 0.12), 1.7)
+	demo_wall_root = Node3D.new()
+	demo_wall_root.name = "Parede_Demonstracao_Em_Construcao"
+	demo_wall_root.position = Vector3(0, 0.18, -4.85)
+	add_child(demo_wall_root)
+	_add_box(demo_wall_root, Vector3(5.0, 0.12, 0.42), Vector3(0, 0.06, 0), Color(0.48, 0.48, 0.45), "Base_Parede_Demo")
+
+func _add_demo_wall_brick() -> void:
+	if demo_wall_root == null:
+		return
+	var row := int(demo_wall_count / 6)
+	var col := demo_wall_count % 6
+	var offset := 0.0 if row % 2 == 0 else 0.34
+	var x := -1.70 + float(col) * 0.68 + offset
+	if x > 2.05:
+		x -= 0.34
+	var brick := _add_box(demo_wall_root, Vector3(0.64, 0.28, 0.34), Vector3(x, 0.20 + float(row) * 0.29, 0), Color(0.62, 0.24, 0.14), "Tijolo_Parede_Demo")
+	brick.material_override = _make_material(Color(0.62, 0.24, 0.14))
+	demo_wall_count += 1
 
 func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase: float) -> void:
 	var worker := Node3D.new()
