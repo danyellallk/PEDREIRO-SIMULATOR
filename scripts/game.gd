@@ -90,6 +90,9 @@ var camera_sensitivity := 0.0025
 var mixer_node: Node3D
 var mixer_drum: MeshInstance3D
 var mixer_running := false
+var mixer_mix_time := 0.0
+const MIX_BATCH_SECONDS := 8.0
+const MIX_BATCH_OUTPUT := 12
 
 func _ready() -> void:
 	_build_world()
@@ -518,13 +521,21 @@ func _rotate_view(relative: Vector2) -> void:
 
 func _toggle_mixer() -> void:
 	if mixer_node == null:
-		status_label.text = "Betoneira indisponível nesta etapa."
+		status_label.text = "Betoneira indisponível."
 		return
 	if player.global_position.distance_to(mixer_node.global_position) > 3.5:
 		status_label.text = "Chegue perto da betoneira para operá-la."
 		return
-	mixer_running = not mixer_running
-	status_label.text = "Betoneira ligada: misturando concreto." if mixer_running else "Betoneira desligada."
+	if mixer_running:
+		mixer_running = false
+		status_label.text = "Mistura interrompida. Nenhuma argamassa foi produzida."
+		return
+	if mortar_stock >= 40:
+		status_label.text = "Estoque de argamassa cheio. Use o material antes de misturar."
+		return
+	mixer_mix_time = 0.0
+	mixer_running = true
+	status_label.text = "Betoneira ligada. Misturando argamassa..."
 
 func _refill_materials() -> void:
 	if player.global_position.distance_to(Vector3(6.2, 0.0, -2.6)) > 3.2:
@@ -552,7 +563,15 @@ func _process(delta: float) -> void:
 		_update_build_preview()
 	worker_animation_time += delta
 	if game_started and mixer_running and is_instance_valid(mixer_drum):
-		mixer_drum.rotation.y += delta * 2.8
+		mixer_drum.rotate_object_local(Vector3.UP, delta * 2.8)
+		mixer_mix_time += delta
+		if mixer_mix_time >= MIX_BATCH_SECONDS:
+			var produced := mini(MIX_BATCH_OUTPUT, 40 - mortar_stock)
+			mortar_stock += produced
+			mixer_running = false
+			mixer_mix_time = 0.0
+			_update_ui()
+			status_label.text = "Argamassa pronta! +%d unidades." % produced
 	if game_started and demo_wall_count < 18:
 		demo_wall_timer += delta
 		if demo_wall_timer >= 1.25:
