@@ -1,5 +1,55 @@
 extends Node3D
 
+class VirtualJoystick extends Control:
+	signal joystick_changed(value: Vector2)
+	var knob := Vector2.ZERO
+	var active := false
+	var touch_index := -1
+	const OUTER_RADIUS := 66.0
+	const INNER_RADIUS := 27.0
+	func _ready() -> void:
+		custom_minimum_size = Vector2(150, 150)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		queue_redraw()
+	func _draw() -> void:
+		var center := size * 0.5
+		draw_circle(center, OUTER_RADIUS, Color(0.035, 0.055, 0.075, 0.58))
+		draw_arc(center, OUTER_RADIUS, 0.0, TAU, 64, Color(0.72, 0.78, 0.82, 0.8), 3.0)
+		draw_circle(center + knob * 48.0, INNER_RADIUS, Color(0.12, 0.42, 0.66, 0.92))
+		draw_arc(center + knob * 48.0, INNER_RADIUS, 0.0, TAU, 48, Color(0.88, 0.94, 1.0, 0.95), 2.0)
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if event.pressed and touch_index == -1:
+				touch_index = event.index
+				active = true
+				_update_knob(event.position)
+			elif not event.pressed and event.index == touch_index:
+				_reset_joystick()
+		elif event is InputEventScreenDrag and event.index == touch_index:
+			_update_knob(event.position)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			active = event.pressed
+			if active:
+				_update_knob(event.position)
+			else:
+				_reset_joystick()
+		elif event is InputEventMouseMotion and active:
+			_update_knob(event.position)
+	func _update_knob(point: Vector2) -> void:
+		var delta := (point - size * 0.5) / OUTER_RADIUS
+		knob = delta.limit_length(1.0)
+		joystick_changed.emit(Vector2(knob.x, knob.y))
+		queue_redraw()
+		accept_event()
+	func _reset_joystick() -> void:
+		active = false
+		touch_index = -1
+		knob = Vector2.ZERO
+		joystick_changed.emit(Vector2.ZERO)
+		queue_redraw()
+		accept_event()
+
+
 const BRICK_SIZE := Vector3(0.48, 0.22, 0.24)
 const ROW_LENGTH := 8
 const MAX_BRICKS := 80
@@ -20,6 +70,11 @@ var status_label: Label
 var inventory_label: Label
 var yaw := 0.0
 var pitch := -0.18
+var game_started := false
+var joystick_vector := Vector2.ZERO
+var game_hud: Control
+var main_menu: Control
+var loading_overlay: Control
 
 func _ready() -> void:
 	_build_world()
@@ -109,45 +164,183 @@ func _build_build_preview() -> void:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.name = "Interface"
 	add_child(layer)
-
-	var panel := PanelContainer.new()
-	panel.position = Vector2(12, 12)
-	panel.custom_minimum_size = Vector2(330, 92)
-	layer.add_child(panel)
-	var column := VBoxContainer.new()
-	panel.add_child(column)
+	game_hud = Control.new()
+	game_hud.name = "HUD"
+	game_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	game_hud.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(game_hud)
+	var info_panel := PanelContainer.new()
+	info_panel.position = Vector2(18, 18)
+	info_panel.custom_minimum_size = Vector2(300, 82)
+	game_hud.add_child(info_panel)
+	var info_column := VBoxContainer.new()
+	info_column.add_theme_constant_override("separation", 3)
+	info_panel.add_child(info_column)
 	status_label = Label.new()
-	column.add_child(status_label)
+	status_label.add_theme_font_size_override("font_size", 17)
+	info_column.add_child(status_label)
 	inventory_label = Label.new()
-	column.add_child(inventory_label)
-	var hint := Label.new()
-	hint.text = "WASD/controles mover | arrastar olhar | E/Construir"
-	column.add_child(hint)
+	inventory_label.add_theme_font_size_override("font_size", 14)
+	info_column.add_child(inventory_label)
 
-	var movement_panel := PanelContainer.new()
-	movement_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	movement_panel.position = Vector2(12, -178)
-	layer.add_child(movement_panel)
-	var movement_grid := GridContainer.new()
-	movement_grid.columns = 3
-	movement_panel.add_child(movement_grid)
-	_add_hold_button(movement_grid, "↑", "move_forward")
-	_add_hold_button(movement_grid, " ", "")
-	_add_hold_button(movement_grid, "←", "move_left")
-	_add_hold_button(movement_grid, "↓", "move_back")
-	_add_hold_button(movement_grid, "→", "move_right")
+	var joystick := VirtualJoystick.new()
+	joystick.name = "JoystickMovimento"
+	joystick.anchor_left = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 24
+	joystick.offset_top = -174
+	joystick.offset_right = 174
+	joystick.offset_bottom = -24
+	joystick.joystick_changed.connect(_on_joystick_changed)
+	game_hud.add_child(joystick)
 
 	var actions_panel := PanelContainer.new()
-	actions_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions_panel.position = Vector2(-154, -178)
-	layer.add_child(actions_panel)
+	actions_panel.anchor_left = 1.0
+	actions_panel.anchor_top = 1.0
+	actions_panel.anchor_right = 1.0
+	actions_panel.anchor_bottom = 1.0
+	actions_panel.offset_left = -190
+	actions_panel.offset_top = -242
+	actions_panel.offset_right = -12
+	actions_panel.offset_bottom = -12
+	game_hud.add_child(actions_panel)
 	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 7)
 	actions_panel.add_child(actions)
 	_add_action_button(actions, "CONSTRUIR", _try_build)
 	_add_action_button(actions, "FERRAMENTA", _toggle_tool)
 	_add_action_button(actions, "CÂMERA", _toggle_camera)
 	_add_action_button(actions, "MODO", _toggle_mode)
+
+	var look_hint := Label.new()
+	look_hint.text = "ARRASTE O LADO DIREITO PARA OLHAR"
+	look_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	look_hint.anchor_left = 0.5
+	look_hint.anchor_top = 1.0
+	look_hint.anchor_right = 0.5
+	look_hint.anchor_bottom = 1.0
+	look_hint.offset_left = -150
+	look_hint.offset_top = -30
+	look_hint.offset_right = 150
+	look_hint.offset_bottom = -8
+	look_hint.add_theme_font_size_override("font_size", 11)
+	game_hud.add_child(look_hint)
+
+	main_menu = Control.new()
+	main_menu.name = "TelaInicial"
+	main_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(main_menu)
+	var menu_bg := ColorRect.new()
+	menu_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_bg.color = Color(0.025, 0.045, 0.065, 0.97)
+	main_menu.add_child(menu_bg)
+	var menu_center := CenterContainer.new()
+	menu_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main_menu.add_child(menu_center)
+	var menu_card := PanelContainer.new()
+	menu_card.custom_minimum_size = Vector2(340, 390)
+	menu_center.add_child(menu_card)
+	var menu_column := VBoxContainer.new()
+	menu_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_column.add_theme_constant_override("separation", 14)
+	menu_card.add_child(menu_column)
+	var brand := Label.new()
+	brand.text = "PEDREIRO"
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand.add_theme_font_size_override("font_size", 38)
+	brand.add_theme_color_override("font_color", Color(0.95, 0.66, 0.20))
+	menu_column.add_child(brand)
+	var subtitle := Label.new()
+	subtitle.text = "SIMULATOR"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 24)
+	menu_column.add_child(subtitle)
+	var tagline := Label.new()
+	tagline.text = "CONSTRUA. EVOLUA. DOMINE A OBRA."
+	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tagline.add_theme_font_size_override("font_size", 11)
+	tagline.add_theme_color_override("font_color", Color(0.70, 0.77, 0.82))
+	menu_column.add_child(tagline)
+	menu_column.add_child(HSeparator.new())
+	var version_label := Label.new()
+	version_label.text = "ACESSO AO CANTEIRO"
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	version_label.add_theme_font_size_override("font_size", 13)
+	menu_column.add_child(version_label)
+	var start_button := Button.new()
+	start_button.text = "INICIAR JOGO"
+	start_button.custom_minimum_size = Vector2(260, 54)
+	start_button.add_theme_font_size_override("font_size", 18)
+	start_button.pressed.connect(_start_game)
+	menu_column.add_child(start_button)
+	var controls_label := Label.new()
+	controls_label.text = "Use o joystick para andar e arraste a tela para olhar."
+	controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_label.add_theme_font_size_override("font_size", 12)
+	menu_column.add_child(controls_label)
+
+	loading_overlay = Control.new()
+	loading_overlay.name = "Carregamento"
+	loading_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.visible = false
+	layer.add_child(loading_overlay)
+	var loading_bg := ColorRect.new()
+	loading_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_bg.color = Color(0.02, 0.035, 0.05, 0.98)
+	loading_overlay.add_child(loading_bg)
+	var loading_center := CenterContainer.new()
+	loading_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.add_child(loading_center)
+	var loading_column := VBoxContainer.new()
+	loading_column.custom_minimum_size = Vector2(280, 100)
+	loading_column.add_theme_constant_override("separation", 16)
+	loading_center.add_child(loading_column)
+	var loading_title := Label.new()
+	loading_title.text = "PREPARANDO O CANTEIRO..."
+	loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_title.add_theme_font_size_override("font_size", 19)
+	loading_column.add_child(loading_title)
+	var loading_bar := ProgressBar.new()
+	loading_bar.name = "LoadingProgress"
+	loading_bar.custom_minimum_size = Vector2(280, 18)
+	loading_bar.max_value = 100.0
+	loading_bar.value = 0.0
+	loading_bar.show_percentage = false
+	loading_column.add_child(loading_bar)
+	var loading_tip := Label.new()
+	loading_tip.text = "Organizando ferramentas e materiais"
+	loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_tip.add_theme_font_size_override("font_size", 12)
+	loading_column.add_child(loading_tip)
+	game_hud.visible = false
+
+func _on_joystick_changed(value: Vector2) -> void:
+	joystick_vector = value
+
+func _start_game() -> void:
+	if game_started:
+		return
+	main_menu.visible = false
+	loading_overlay.visible = true
+	var bar := loading_overlay.find_child("LoadingProgress", true, false) as ProgressBar
+	if bar != null:
+		bar.value = 0.0
+		var tween := create_tween()
+		tween.tween_property(bar, "value", 100.0, 0.9)
+		await tween.finished
+	else:
+		await get_tree().create_timer(0.9).timeout
+	loading_overlay.visible = false
+	game_hud.visible = true
+	game_started = true
+	_update_ui()
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _add_hold_button(parent: Control, caption: String, action_name: String) -> void:
 	var button := Button.new()
@@ -172,6 +365,8 @@ func _release_action(action_name: String) -> void:
 	Input.action_release(action_name)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not game_started:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_view(event.relative)
 	elif event is InputEventScreenDrag:
@@ -211,7 +406,8 @@ func _toggle_mode() -> void:
 	_update_ui()
 
 func _process(_delta: float) -> void:
-	_update_build_preview()
+	if game_started:
+		_update_build_preview()
 
 func _get_build_target() -> Dictionary:
 	var screen_center := get_viewport().get_visible_rect().size * 0.5
@@ -262,7 +458,11 @@ func _update_build_preview() -> void:
 	material.albedo_color = Color(0.2, 0.9, 0.35, 0.38) if valid else Color(0.95, 0.15, 0.12, 0.38)
 
 func _physics_process(delta: float) -> void:
+	if not game_started:
+		return
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if input_dir.length() < 0.05:
+		input_dir = joystick_vector
 	var direction := (player.transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	if direction:
 		player.velocity.x = direction.x * 4.0
