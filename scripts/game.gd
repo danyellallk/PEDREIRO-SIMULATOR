@@ -876,6 +876,17 @@ func _add_box(parent: Node3D, box_size: Vector3, pos: Vector3, color: Color, obj
 	parent.add_child(node)
 	return node
 
+func _add_collision_box(parent: Node3D, box_size: Vector3, pos: Vector3, object_name: String) -> void:
+	var body := StaticBody3D.new()
+	body.name = object_name
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = box_size
+	collision.shape = shape
+	body.add_child(collision)
+	body.position = pos
+	parent.add_child(body)
+
 func _add_cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, object_name: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = object_name
@@ -938,6 +949,7 @@ func _build_parked_car(pos: Vector3) -> void:
 	car.position = pos
 	add_child(car)
 	_add_box(car, Vector3(2.65, 0.68, 1.25), Vector3(0, 0.68, 0), Color(0.12, 0.28, 0.62), "Carroceria")
+	_add_collision_box(car, Vector3(2.75, 1.45, 1.35), Vector3(0, 0.72, 0), "Colisao_Carro")
 	_add_box(car, Vector3(1.48, 0.62, 1.08), Vector3(-0.12, 1.27, 0), Color(0.10, 0.16, 0.22), "Cabine")
 	_add_box(car, Vector3(1.28, 0.42, 0.035), Vector3(-0.12, 1.30, -0.555), Color(0.24, 0.42, 0.52), "Para_Brisa")
 	_add_box(car, Vector3(1.28, 0.42, 0.035), Vector3(-0.12, 1.30, 0.555), Color(0.24, 0.42, 0.52), "Vidro_Traseiro")
@@ -975,6 +987,7 @@ func _build_house(pos: Vector3, wall_color: Color, roof_color: Color, house_name
 	add_child(house)
 	# Corpo, platibanda e cobertura plana, comuns em casas urbanas brasileiras.
 	_add_box(house, Vector3(5.8, 2.75, 3.35), Vector3(0, 1.38, 0), wall_color, "Paredes")
+	_add_collision_box(house, Vector3(5.8, 2.75, 3.35), Vector3(0, 1.38, 0), "Colisao_Casa")
 	_add_box(house, Vector3(6.05, 0.22, 3.58), Vector3(0, 2.86, 0), Color(0.82, 0.81, 0.76), "Laje_Cobertura")
 	_add_box(house, Vector3(6.15, 0.18, 3.68), Vector3(0, 3.05, 0), roof_color, "Platibanda")
 	# Fachada voltada para a rua.
@@ -1031,6 +1044,7 @@ func _build_worksite() -> void:
 	mixer.position = Vector3(2.45, 0.0, -0.45)
 	yard.add_child(mixer)
 	mixer_node = mixer
+	_add_collision_box(mixer, Vector3(1.35, 1.55, 1.15), Vector3(0, 0.78, 0), "Colisao_Betoneira")
 	var drum := _add_cylinder(mixer, 0.48, 0.95, Vector3(0, 0.98, 0), Color(0.82, 0.36, 0.08), "Tambor_Betoneira")
 	drum.rotation.z = deg_to_rad(24.0)
 	mixer_drum = drum
@@ -1061,6 +1075,7 @@ func _build_delivery_truck(pos: Vector3) -> void:
 	truck.position = pos
 	add_child(truck)
 	_add_box(truck, Vector3(2.15, 0.82, 1.25), Vector3(0.25, 0.72, 0), Color(0.83, 0.80, 0.68), "Carroceria_Caminhao")
+	_add_collision_box(truck, Vector3(3.35, 1.65, 1.45), Vector3(-0.15, 0.82, 0), "Colisao_Caminhao")
 	_add_box(truck, Vector3(1.05, 1.15, 1.18), Vector3(-1.05, 0.88, 0), Color(0.82, 0.78, 0.64), "Cabine_Caminhao")
 	_add_box(truck, Vector3(0.68, 0.52, 0.035), Vector3(-1.05, 1.08, -0.61), Color(0.22, 0.39, 0.48), "Parabrisa_Caminhao")
 	_add_box(truck, Vector3(0.68, 0.52, 0.035), Vector3(-1.05, 1.08, 0.61), Color(0.22, 0.39, 0.48), "Vidro_Caminhao")
