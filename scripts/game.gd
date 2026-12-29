@@ -81,6 +81,7 @@ var pause_menu: Control
 var settings_menu: Control
 var sun_light: DirectionalLight3D
 var worker_arm_pivots: Array[Node3D] = []
+var worker_bodies: Array[Node3D] = []
 var worker_animation_time := 0.0
 var camera_sensitivity := 0.0025
 
@@ -536,7 +537,14 @@ func _process(delta: float) -> void:
 	for i in range(worker_arm_pivots.size()):
 		var arm := worker_arm_pivots[i]
 		if is_instance_valid(arm):
-			arm.rotation.z = sin(worker_animation_time * 2.1 + float(i) * 1.7) * 0.48
+			var cycle := worker_animation_time * (2.8 if i < 2 else 1.9) + float(i) * 1.7
+			arm.rotation.z = sin(cycle) * (0.62 if i < 2 else 0.38)
+			arm.rotation.x = cos(cycle * 0.7) * 0.16
+	for i in range(worker_bodies.size()):
+		var body := worker_bodies[i]
+		if is_instance_valid(body):
+			body.position.y = sin(worker_animation_time * 2.2 + float(i) * 1.5) * 0.035
+			body.rotation.z = sin(worker_animation_time * 1.1 + float(i)) * 0.025
 
 func _build_workers() -> void:
 	# Trabalhadores visíveis no canteiro; braços animados para dar vida à obra.
@@ -549,6 +557,7 @@ func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase
 	worker.position = pos
 	worker.rotation.y = PI if pos.x < 0.0 else 0.0
 	add_child(worker)
+	worker_bodies.append(worker)
 
 	var shirt := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
@@ -588,6 +597,13 @@ func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase
 		leg.material_override = _make_material(Color(0.16, 0.18, 0.20))
 		leg.position = Vector3(side * 0.13, 0.38, 0)
 		worker.add_child(leg)
+		var boot := MeshInstance3D.new()
+		var boot_mesh := BoxMesh.new()
+		boot_mesh.size = Vector3(0.22, 0.14, 0.34)
+		boot.mesh = boot_mesh
+		boot.material_override = _make_material(Color(0.08, 0.075, 0.065))
+		boot.position = Vector3(side * 0.13, 0.08, -0.055)
+		worker.add_child(boot)
 
 		var arm_pivot := Node3D.new()
 		arm_pivot.position = Vector3(side * 0.29, 1.43, 0)
@@ -602,7 +618,7 @@ func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase
 		arm.position = Vector3(0, -0.28, 0)
 		arm_pivot.add_child(arm)
 		worker_arm_pivots.append(arm_pivot)
-		if side > 0.0 and pos.x > 0.0:
+		if side > 0.0:
 			var tool_handle := MeshInstance3D.new()
 			var handle_mesh := CylinderMesh.new()
 			handle_mesh.top_radius = 0.025
@@ -612,6 +628,19 @@ func _create_worker(pos: Vector3, shirt_color: Color, helmet_color: Color, phase
 			tool_handle.material_override = _make_material(Color(0.38, 0.23, 0.12))
 			tool_handle.position = Vector3(0.10, -0.42, 0.04)
 			arm_pivot.add_child(tool_handle)
+			var tool_blade := MeshInstance3D.new()
+			if pos.x < 0.0:
+				var trowel_mesh := BoxMesh.new()
+				trowel_mesh.size = Vector3(0.24, 0.045, 0.16)
+				tool_blade.mesh = trowel_mesh
+				tool_blade.position = Vector3(0.10, -0.70, 0.04)
+			else:
+				var shovel_mesh := BoxMesh.new()
+				shovel_mesh.size = Vector3(0.20, 0.30, 0.055)
+				tool_blade.mesh = shovel_mesh
+				tool_blade.position = Vector3(0.10, -0.78, 0.04)
+			tool_blade.material_override = _make_material(Color(0.48, 0.51, 0.53))
+			arm_pivot.add_child(tool_blade)
 	worker.rotation.y += phase * 0.05
 
 func _get_build_target() -> Dictionary:
